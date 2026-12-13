@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sliding Puzzle — Playable Demo | ByteMender</title>
+<style>
+  :root{
+    --bg:#0d1021;
+    --panel:#171a30;
+    --panel2:#1f2340;
+    --text:#eef0ff;
+    --muted:#9aa0c7;
+    --accent:#ffb020;
+    --tile-a:#00c2a8;
+    --tile-b:#0077ff;
+    --gap:8px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:radial-gradient(1200px 700px at 50% -10%,#232856 0%,var(--bg) 55%);
+    color:var(--text);
+    display:flex;flex-direction:column;align-items:center;
+    padding:20px 14px 34px;
+    min-height:100vh;
+  }
+  header{text-align:center;margin-bottom:12px;max-width:460px}
+  header h1{font-size:26px;letter-spacing:.5px;font-weight:800}
+  header h1 span{color:var(--accent)}
+  header p{color:var(--muted);font-size:13.5px;margin-top:5px;line-height:1.5}
+
+  /* Segmented controls (mode + difficulty) */
+  .seg-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:2px 0 10px}
+  .seg{display:flex;background:var(--panel);border:1px solid #262a4d;border-radius:999px;padding:4px;gap:4px}
+  .seg button{
+    background:transparent;color:var(--muted);box-shadow:none;border:none;border-radius:999px;
+    padding:7px 15px;font-size:13.5px;font-weight:700;cursor:pointer;font:inherit;font-weight:700;
+  }
+  .seg button.on{background:var(--accent);color:#14152b}
+  .seg .seg-label{align-self:center;font-size:11px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted);padding:0 4px 0 10px}
+
+  .stats{
+    display:flex;gap:8px;margin:4px 0 14px;width:100%;max-width:420px;
+  }
+  .stat{
+    flex:1;background:var(--panel);border:1px solid #262a4d;border-radius:12px;
+    padding:8px 0;text-align:center;min-width:0;
+  }
+  .stat .label{font-size:10.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--muted)}
+  .stat .value{font-size:19px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  #board-wrap{position:relative;width:min(92vw,420px)}
+  #board{
+    position:relative;width:100%;aspect-ratio:1/1;
+    background:var(--panel);border:1px solid #262a4d;border-radius:16px;
+    box-shadow:0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.04);
+    touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;
+  }
+  .tile{
+    position:absolute;left:0;top:0;
+    padding:calc(var(--gap)/2);
+    transition:transform .16s ease-in-out;
+    cursor:pointer;will-change:transform;
+  }
+  .tile .face{
+    position:relative;width:100%;height:100%;border-radius:10px;overflow:hidden;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:800;color:#fff;
+    background:linear-gradient(145deg,var(--tile-a),var(--tile-b));
+    box-shadow:0 4px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.18);
+    text-shadow:0 1px 2px rgba(0,0,0,.35);
+    background-repeat:no-repeat;
+  }
+  /* Number size per board size */
+  #board[data-size="3"] .face .num{font-size:clamp(24px,9vw,40px)}
+  #board[data-size="4"] .face .num{font-size:clamp(20px,7vw,32px)}
+  #board[data-size="5"] .face .num{font-size:clamp(15px,5.4vw,25px)}
+  /* Picture mode: image slice fills the face, big number hidden */
+  #board.pic .face .num{display:none}
+  #board.pic .face{box-shadow:0 4px 10px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.14)}
+  /* Small corner number badge (picture mode helper, Quartsoft-style) */
+  .tile .badge{
+    position:absolute;top:3px;left:5px;display:none;
+    font-size:11px;font-weight:800;color:#fff;line-height:1;
+    text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.65);
+  }
+  #board.pic.badges .tile .badge{display:block}
+  #board[data-size="5"] .badge{font-size:9.5px;top:2px;left:3px}
+  /* Home (in-place) tint: numbers mode = warm orange (v2), picture mode = soft green ring */
+  .tile.home .face{background:linear-gradient(145deg,#ffb020,#ff7847)}
+  #board.pic .tile.home .face{
+    box-shadow:0 4px 10px rgba(0,0,0,.35), inset 0 0 0 3px rgba(46,255,170,.75), inset 0 0 18px rgba(46,255,170,.35);
+  }
+  .tile:active .face{filter:brightness(1.12)}
+
+  /* Goal bar: its own strip in normal flow ABOVE the board (picture mode
+     only). The finished-picture thumbnail lives here — never on the board,
+     so it can never cover a tile at any board size. Tap = only preview entry. */
+  #goalBar{
+    display:none;width:min(92vw,420px);height:54px;margin:0 0 10px;
+    align-items:center;justify-content:flex-end;gap:9px;
+  }
+  #goalBar.show{display:flex}
+  #goalBar .goal-label{
+    font-size:11px;font-weight:700;color:var(--muted);
+    text-transform:uppercase;letter-spacing:1.2px;
+  }
+  #thumb{
+    width:54px;height:54px;object-fit:cover;flex:none;
+    border-radius:9px;border:2px solid var(--accent);cursor:pointer;
+    box-shadow:0 4px 12px rgba(0,0,0,.45);
+  }
+
+  .controls{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+  button{
+    font:inherit;font-weight:700;font-size:15px;color:#14152b;
+    background:var(--accent);border:none;border-radius:999px;
+    padding:11px 22px;cursor:pointer;
+    box-shadow:0 6px 16px rgba(255,176,32,.35);
+  }
+  button:active{transform:translateY(1px)}
+  button.ghost{background:var(--panel2);color:var(--text);box-shadow:none;border:1px solid #2c3160}
+  button.small{padding:8px 16px;font-size:13.5px}
+  .upload-note{font-size:11.5px;color:var(--muted);text-align:center;width:100%;margin-top:-2px}
+  .toggle-row{display:none;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:12px}
+  .toggle-row.show{display:flex}
+  .toggle-row input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
+
+  /* Instant-hint row: sits directly under the board so the Hint button and
+     Guide switch are the first controls a stuck player sees. */
+  .hint-row{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:14px}
+  .guide-toggle{
+    display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;
+    background:var(--panel2);border:1px solid #2c3160;border-radius:999px;
+    padding:8px 16px 8px 10px;font-size:14.5px;font-weight:700;color:var(--text);
+  }
+  .guide-toggle input{
+    appearance:none;-webkit-appearance:none;flex:none;margin:0;cursor:pointer;
+    width:42px;height:24px;border-radius:999px;background:#2c3160;position:relative;
+    transition:background .18s ease;
+  }
+  .guide-toggle input::after{
+    content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+    background:#9aa0c7;transition:transform .18s ease,background .18s ease;
+  }
+  .guide-toggle input:checked{background:var(--accent)}
+  .guide-toggle input:checked::after{transform:translateX(18px);background:#14152b}
+  .controls.reset-row{margin-top:10px}
+  button:disabled{opacity:.45;cursor:default;box-shadow:none}
+
+  .hint{color:var(--muted);font-size:12.5px;margin-top:14px;text-align:center;line-height:1.55;max-width:420px}
+
+  /* Trust bar + 3-step flow + options (below the board) */
+  .trust{
+    margin-top:20px;max-width:420px;width:100%;background:var(--panel);
+    border:1px solid #262a4d;border-radius:14px;padding:14px 16px;text-align:center;
+  }
+  .trust .t-line{font-size:13.5px;font-weight:700;line-height:1.6}
+  .trust .t-line span{color:var(--accent)}
+  .trust .steps{margin-top:9px;font-size:13px;color:var(--text);line-height:1.65}
+  .trust .opts{margin-top:9px;font-size:12.5px;color:var(--muted);line-height:1.6}
+  .trust .sample{margin-top:9px;font-size:11.5px;color:#565d8f;letter-spacing:.4px;text-transform:uppercase}
+
+  footer{margin-top:16px;color:#565d8f;font-size:12px;text-align:center;line-height:1.6;max-width:420px}
+  footer b{color:#8b92c4}
+
+  /* Pulsing highlight (onboarding guide + idle hint) */
+  .tile.pulse .face{animation:tilePulse .9s ease-in-out infinite}
+  @keyframes tilePulse{
+    0%,100%{box-shadow:0 4px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.18), 0 0 0 0 rgba(255,176,32,0)}
+    50%{box-shadow:0 4px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.18), 0 0 0 4px rgba(255,176,32,.9), 0 0 22px 8px rgba(255,176,32,.5)}
+  }
+  #board.pic .tile.pulse .face{animation:tilePulsePic .9s ease-in-out infinite}
+  @keyframes tilePulsePic{
+    0%,100%{box-shadow:0 4px 10px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.14), 0 0 0 0 rgba(255,176,32,0)}
+    50%{box-shadow:0 4px 10px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.14), 0 0 0 4px rgba(255,176,32,.9), 0 0 22px 8px rgba(255,176,32,.5)}
+  }
+  /* Onboarding guide: floating hand + caption pill */
+  #guideHand{
+    position:absolute;z-index:6;font-size:34px;line-height:1;pointer-events:none;display:none;
+    transform:translate(-50%,15%);animation:handFloat 1.1s ease-in-out infinite;
+    filter:drop-shadow(0 3px 5px rgba(0,0,0,.55));
+  }
+  @keyframes handFloat{0%,100%{transform:translate(-50%,38%)}50%{transform:translate(-50%,8%)}}
+  #guideText{
+    position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;display:none;
+    background:rgba(13,16,33,.93);border:1px solid var(--accent);color:var(--text);
+    font-size:13px;font-weight:700;padding:7px 14px;border-radius:999px;white-space:nowrap;
+    pointer-events:none;box-shadow:0 8px 20px rgba(0,0,0,.45);
+  }
+  /* Idle hint tag */
+  #hintTag{
+    position:absolute;z-index:6;display:none;transform:translate(-50%,-135%);
+    background:rgba(13,16,33,.93);border:1px solid var(--tile-a);color:var(--text);
+    font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:999px;white-space:nowrap;
+    pointer-events:none;box-shadow:0 8px 20px rgba(0,0,0,.45);
+  }
+  /* Idle hint direction arrow, centered on the tile to tap */
+  #hintArrow{
+    position:absolute;z-index:6;display:none;transform:translate(-50%,-50%);
+    font-size:30px;line-height:1;pointer-events:none;
+    filter:drop-shadow(0 2px 4px rgba(0,0,0,.7));
+    text-shadow:0 1px 3px rgba(0,0,0,.6);
+  }
+  /* Win rank badge + beat line */
+  .rank-badge{font-size:29px;font-weight:800;letter-spacing:1.5px;margin:4px 0 8px;text-shadow:0 2px 16px rgba(0,0,0,.45)}
+  .beat-line{color:var(--accent);font-weight:700;font-size:15px;margin:-6px 0 14px}
+  .reveal-line{color:var(--text);font-weight:700;font-size:15.5px;margin:0 0 6px}
+  #winImg{display:none;width:min(240px,62vw);aspect-ratio:1/1;object-fit:cover;border-radius:12px;margin:2px auto 12px;border:1px solid #343a6e}
+
+  /* Overlays (win + full-image reveal/preview) */
+  .overlay{
+    position:fixed;inset:0;background:rgba(7,8,20,.72);
+    display:none;align-items:center;justify-content:center;z-index:20;
+    backdrop-filter:blur(3px);
+  }
+  .overlay.show{display:flex}
+  #imgOverlay{z-index:30;background:rgba(7,8,20,.86);cursor:pointer;flex-direction:column;gap:16px;padding:20px}
+  #imgFull{width:min(88vw,480px);aspect-ratio:1/1;object-fit:cover;border-radius:16px;border:2px solid var(--accent);box-shadow:0 24px 60px rgba(0,0,0,.6)}
+  /* Intro call-to-action: a big, unmissable capsule button (the whole
+     overlay is tappable too, but nobody should have to guess that). */
+  #imgCaption{
+    background:var(--accent);color:#14152b;font-weight:800;font-size:19px;
+    padding:16px 34px;border-radius:999px;cursor:pointer;text-align:center;
+    box-shadow:0 10px 30px rgba(255,176,32,.5);
+  }
+  #imgCaption.pulse{animation:captionPulse 1.1s ease-in-out infinite}
+  @keyframes captionPulse{
+    0%,100%{transform:scale(1);box-shadow:0 10px 30px rgba(255,176,32,.45)}
+    50%{transform:scale(1.07);box-shadow:0 10px 44px rgba(255,176,32,.85)}
+  }
+  .card{
+    background:var(--panel2);border:1px solid #343a6e;border-radius:20px;
+    padding:28px 32px;text-align:center;max-width:88vw;max-height:92vh;overflow-y:auto;
+    box-shadow:0 24px 60px rgba(0,0,0,.55);
+    animation:pop .35s ease;
+  }
+  @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  .card .trophy{font-size:44px;line-height:1}
+  .card h2{font-size:24px;margin:10px 0 6px}
+  .card p{color:var(--muted);font-size:14.5px;margin-bottom:14px}
+  .card p b{color:var(--text)}
+  .card .btn-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .cta-link{
+    display:block;margin-top:14px;color:var(--accent);font-weight:800;font-size:15.5px;
+    text-decoration:none;border:1px solid var(--accent);border-radius:999px;padding:11px 18px;
+  }
+  .cta-link:active{transform:translateY(1px)}
+  .confetti{position:fixed;top:-12px;width:9px;height:15px;z-index:40;border-radius:2px;pointer-events:none;animation:fall linear forwards}
+  @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+
+  /* Toast (e.g. "Score copied!") */
+  #toast{
+    position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);z-index:50;
+    background:rgba(13,16,33,.95);border:1px solid var(--tile-a);color:var(--text);
+    font-size:13.5px;font-weight:700;padding:9px 18px;border-radius:999px;opacity:0;pointer-events:none;
+    transition:opacity .25s ease, transform .25s ease;white-space:nowrap;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SLIDING <span>PUZZLE</span></h1>
+  <p id="subtitle">Put the picture back together. Tap a tile next to the empty space — or swipe it.</p>
+</header>
+
+<div class="seg-row">
+  <div class="seg" role="group" aria-label="Mode">
+    <button type="button" id="modePic" class="on">🖼️ Picture</button>
+    <button type="button" id="modeNum">🔢 Numbers</button>
+  </div>
+  <div class="seg" role="group" aria-label="Difficulty">
+    <button type="button" data-size="3">3×3</button>
+    <button type="button" data-size="4" class="on">4×4</button>
+    <button type="button" data-size="5">5×5</button>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">Moves</div><div class="value" id="moves">0</div></div>
+  <div class="stat"><div class="label">Time</div><div class="value" id="time">0:00</div></div>
+  <div class="stat"><div class="label">Progress</div><div class="value" id="progress">0%</div></div>
+  <div class="stat"><div class="label">Best</div><div class="value" id="best">—</div></div>
+</div>
+
+<div id="goalBar">
+  <span class="goal-label">Goal 👁</span>
+  <img id="thumb" alt="Finished picture preview — tap to enlarge">
+</div>
+
+<div id="board-wrap">
+  <div id="board" data-size="4" aria-label="Sliding puzzle board"></div>
+  <div id="guideHand" aria-hidden="true">👆</div>
+  <div id="guideText">Tap a tile next to the empty space</div>
+  <div id="hintTag">💡 Hint</div>
+  <div id="hintArrow" aria-hidden="true">⬆</div>
+</div>
+
+<div class="hint-row">
+  <button id="hintBtn" type="button" disabled>💡 Hint</button>
+  <label class="guide-toggle"><input type="checkbox" id="guideToggle"><span>Guide</span></label>
+</div>
+<div class="controls">
+  <button id="newGame" type="button">↻ New Game</button>
+  <button id="uploadBtn" class="ghost" type="button">📷 Use YOUR photo</button>
+</div>
+<p class="upload-note" id="uploadNote">Your photo is sliced right here in your browser — it never leaves your device.</p>
+<div class="controls reset-row">
+  <button id="resetTimer" class="ghost" type="button">Reset Timer</button>
+</div>
+
+<label class="toggle-row" id="badgeRow">
+  <input type="checkbox" id="badgeToggle" checked>
+  <span>Show tile numbers on the picture</span>
+</label>
+
+<p class="hint">Fully playable demo — one single HTML file, no server, no installs.<br>Works on phone, tablet and desktop. Swipe, tap, or use the arrow keys.</p>
+
+<div class="trust">
+  <div class="t-line">Custom puzzle games <span>from $40</span> · Delivered in <span>2–4 days</span> · <span>Source code</span> included · <span>Revisions</span> included</div>
+  <div class="steps">1. Send your photo or logo &nbsp;→&nbsp; 2. I build your game &nbsp;→&nbsp; 3. You get a playable link + the source code</div>
+  <div class="opts">Made for you: your photo · your logo · leaderboard · countdown timer · reveal message</div>
+  <div class="sample">Sample build by ByteMender</div>
+</div>
+
+<footer>
+  Demo built by <b>ByteMender</b> · Imagine this puzzle with <b>your</b> brand, colors and theme.<br>
+  Custom HTML5 puzzle games for websites &amp; campaigns.
+</footer>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true">
+  <div class="card">
+    <div class="trophy">🏆</div>
+    <h2>Puzzle Complete!</h2>
+    <img id="winImg" alt="The completed picture">
+    <p class="reveal-line" id="revealLine"></p>
+    <div class="rank-badge" id="rankBadge"></div>
+    <p>You solved it in <b id="finalMoves">0</b> moves and <b id="finalTime">0:00</b>.</p>
+    <p class="beat-line" id="beatLine"></p>
+    <div class="btn-row">
+      <button id="playAgain" type="button">Play Again</button>
+      <button id="shareBtn" class="ghost" type="button">📤 Share score</button>
+    </div>
+    <!-- CTA: swap href to the G1 gig URL once the gig is live (currently the seller profile). -->
+    <a class="cta-link" id="ctaLink" href="http://www.fiverr.com/s/GPP6vV0" target="_blank" rel="noopener">Want one with YOUR brand? →</a>
+  </div>
+</div>
+
+<div class="overlay" id="imgOverlay" role="dialog" aria-modal="true">
+  <img id="imgFull" alt="The full picture">
+  <div id="imgCaption" class="pulse">▶ Tap to shuffle &amp; play</div>
+</div>
+
+<div id="toast" role="status"></div>
+<input type="file" id="fileInput" accept="image/*" hidden>
+
+<script>
+"use strict";
+// === GAME LOGIC START (pure functions, unit-tested) ===
+function solvedBoard(n){
+  var cells = n * n, b = [];
+  for (var i = 1; i < cells; i++) b.push(i);
+  b.push(0);
+  return b;
+}
+function isSolved(b, n){
+  var cells = n * n;
+  for (var i = 0; i < cells - 1; i++) if (b[i] !== i + 1) return false;
+  return b[cells - 1] === 0;
+}
+function inversionCount(b){
+  var inv = 0, tiles = [];
+  for (var i = 0; i < b.length; i++) if (b[i] !== 0) tiles.push(b[i]);
+  for (var a = 0; a < tiles.length; a++)
+    for (var c = a + 1; c < tiles.length; c++)
+      if (tiles[a] > tiles[c]) inv++;
+  return inv;
+}
+// Generalized solvability (Ginsberg parity rule):
+// - odd width: solvable iff the inversion count is even.
+// - even width: solvable iff (inversions + blank row counted from the bottom) is odd.
+function isSolvable(b, n){
+  var inv = inversionCount(b);
+  if (n % 2 === 1) return inv % 2 === 0;
+  var blankRowFromBottom = n - Math.floor(b.indexOf(0) / n);
+  return (inv + blankRowFromBottom) % 2 === 1;
+}
+function manhattanSum(b, n){
+  var s = 0;
+  for (var i = 0; i < b.length; i++){
+    var v = b[i];
+    if (v === 0) continue;
+    var target = v - 1;
+    s += Math.abs(Math.floor(i / n) - Math.floor(target / n)) +
+         Math.abs((i % n) - (target % n));
+  }
+  return s;
+}
+// Minimum shuffle depth per size: a floor on the scrambled board's
+// Manhattan sum so a fluky near-solved shuffle is re-drawn.
+// Calibration note: a uniformly random board averages ~14 (3x3), ~37.5
+// (4x4), ~77 (5x5); the v2-era floors (18/45/90) sat ABOVE those means and
+// only ever passed by max-of-many-draws luck. These floors sit just under
+// the uniform-random means, so a typical draw passes while a degenerate
+// near-solved one still retries.
+var MIN_SHUFFLE_DIST = { 3: 12, 4: 32, 5: 60 };
+// Idle auto-hint delay (ms without a valid move). The Hint button and
+// Guide mode show step one of the current solution instantly; this
+// timer only exists to teach players that the hint feature is there.
+var IDLE_HINT_MS = 8000;
+// Apply one "click" step: slide the segment that starts at `click` toward
+// the blank. Returns the number of tiles moved (0 when the click is not a
+// legal slide). Mutates b. A step is fully described by its click position,
+// interpreted against the board it is applied to.
+function applyClick(b, n, click){
+  var path = slidePath(b, n, click);
+  if (!path) return 0;
+  return applySlide(b, n, path);
+}
+// ---------- Constructive solver (human-style solution) ----------
+// Solves any solvable board the way a strong human does: tile by tile in
+// reading order. Rows above the last two are finished one row at a time —
+// every tile of a row singly except the row's LAST TWO, which are placed
+// as a pair (parking the second-to-last tile alone can strand the last
+// one in the corner). The final two rows are finished as VERTICAL pairs,
+// column by column, until two columns remain; that leftover 2x2 block is
+// closed out with a tiny BFS over its own four cells. Keeping the tail
+// block that small matters for feel: only three tiles are left to pop
+// home in the final moves, instead of a third of the board landing at
+// once. (The 2x2 is always finishable in isolation at that point — with
+// everything else locked home, global solvability puts the goal inside
+// the block's own reachable component.)
+//
+// Each placement is a BFS in a small abstract state space — the tracked
+// tiles' positions plus the blank's, with every other tile treated as
+// interchangeable filler. That abstraction is exact for reachability (any
+// real move sequence projects onto an abstract one, and vice versa) yet
+// keeps the space at most cells^3 states, so a full solve is deterministic
+// and takes milliseconds. No exponential whole-board search anywhere.
+//
+// Cells of tiles already placed are LOCKED: no later placement moves the
+// blank or a tracked tile through them, so finished tiles stay finished —
+// which is also why progress climbs steadily when a player follows the
+// hints: step one of the recomputed solution is always real progress,
+// never the aimless wandering a reversed random walk produces.
+function constructSolution(start, n){
+  var cells = n * n;
+  var w = start.slice();
+  var moves = [];
+  var locked = [];
+  for (var i = 0; i < cells; i++) locked.push(false);
+
+  function neighborsOf(p){
+    var r = Math.floor(p / n), c = p % n, out = [];
+    if (r > 0) out.push(p - n);
+    if (r < n - 1) out.push(p + n);
+    if (c > 0) out.push(p - 1);
+    if (c < n - 1) out.push(p + 1);
+    return out;
+  }
+  function executeClicks(clicks){
+    for (var m = 0; m < clicks.length; m++){
+      var bp = w.indexOf(0);
+      w[bp] = w[clicks[m]]; w[clicks[m]] = 0;
+      moves.push(clicks[m]);
+    }
+  }
+  // Bring every tracked tile ({ value, target }, 1 or 2 entries) home with
+  // a shortest abstract BFS path, then execute it on the real board.
+  // States are packed into one integer key (blank, then tracked positions,
+  // base `cells`) and the parent map stores prevKey*32+click — no array
+  // churn in the hot loop, which keeps even 5x5 solves at milliseconds.
+  function placeTiles(tracked){
+    var k = tracked.length;
+    var pow = 1; // cells^k
+    for (var pi = 0; pi < k; pi++) pow *= cells;
+    function encode(pos, bp){
+      var key = bp;
+      for (var i = 0; i < k; i++) key = key * cells + pos[i];
+      return key;
+    }
+    function isGoalKey(key){
+      var rem = key % pow;
+      for (var i = k - 1; i >= 0; i--){
+        if (rem % cells !== tracked[i].target) return false;
+        rem = Math.floor(rem / cells);
+      }
+      return true;
+    }
+    var startPos = [];
+    for (var i = 0; i < k; i++) startPos.push(w.indexOf(tracked[i].value));
+    var startKey = encode(startPos, w.indexOf(0));
+    if (isGoalKey(startKey)) return;
+    var parent = new Map(); // state key -> prevKey * 32 + click (click < cells <= 25)
+    parent.set(startKey, -1);
+    var queue = [startKey];
+    var head = 0, goalKey = null;
+    while (head < queue.length && goalKey === null){
+      var curKey = queue[head++];
+      var bp = Math.floor(curKey / pow);
+      var rem = curKey % pow;
+      var pos = [];
+      for (var d = k - 1; d >= 0; d--){ pos[d] = rem % cells; rem = Math.floor(rem / cells); }
+      var nbs = neighborsOf(bp);
+      for (var j = 0; j < nbs.length; j++){
+        var q = nbs[j];
+        if (locked[q]) continue; // locked cells are walls for blank + tiles
+        var nkey = q;
+        for (var t = 0; t < k; t++) nkey = nkey * cells + (pos[t] === q ? bp : pos[t]);
+        if (parent.has(nkey)) continue;
+        parent.set(nkey, curKey * 32 + q); // click q: slide that tile into the blank
+        if (isGoalKey(nkey)){ goalKey = nkey; break; }
+        queue.push(nkey);
+      }
+    }
+    if (goalKey === null) throw new Error("solver: placement unreachable");
+    var clicks = [], kk = goalKey;
+    while (parent.get(kk) !== -1){
+      var packed = parent.get(kk);
+      clicks.push(packed % 32);
+      kk = Math.floor(packed / 32);
+    }
+    clicks.reverse();
+    executeClicks(clicks);
+  }
+  // Finish the last two rows' remaining two columns: a 2x2 block solved by
+  // BFS over its own four cells. Every remaining tile lives inside the
+  // block (everything else is locked home) and the blank never leaves it.
+  function solveFinalBlock(){
+    var bcells = [];
+    for (var dr = 0; dr < 2; dr++)
+      for (var dc = 0; dc < 2; dc++)
+        bcells.push((n - 2 + dr) * n + (n - 2 + dc));
+    var indexInBlock = {};
+    for (var i = 0; i < 4; i++) indexInBlock[bcells[i]] = i;
+    var vals = []; // the three tiles whose homes are the first three block cells
+    for (var v = 0; v < 3; v++) vals.push(bcells[v] + 1);
+    var startPos = [];
+    for (var s = 0; s < 3; s++) startPos.push(indexInBlock[w.indexOf(vals[s])]);
+    var startBlank = indexInBlock[w.indexOf(0)];
+    // Same integer packing as placeTiles, base 4: key = blank, then the
+    // three tiles' block indices. Goal: tile i on block index i (the blank
+    // is then forced onto the last block cell, its home).
+    function encode(pos, bp){
+      var key = bp;
+      for (var i = 0; i < 3; i++) key = key * 4 + pos[i];
+      return key;
+    }
+    function isGoalKey(key){
+      var rem = key % 64; // 4^3
+      for (var i = 2; i >= 0; i--){
+        if (rem % 4 !== i) return false;
+        rem = Math.floor(rem / 4);
+      }
+      return true;
+    }
+    var startKey = encode(startPos, startBlank);
+    if (isGoalKey(startKey)) return;
+    function blockNeighbors(bi){
+      var r = Math.floor(bi / 2), c = bi % 2, out = [];
+      if (r > 0) out.push(bi - 2);
+      if (r < 1) out.push(bi + 2);
+      if (c > 0) out.push(bi - 1);
+      if (c < 2) out.push(bi + 1);
+      return out;
+    }
+    var parent = new Map(); // state key -> prevKey * 32 + click (full-board position)
+    parent.set(startKey, -1);
+    var queue = [startKey];
+    var head = 0, goalKey = null;
+    while (head < queue.length && goalKey === null){
+      var curKey = queue[head++];
+      var bp = Math.floor(curKey / 64);
+      var rem = curKey % 64;
+      var pos = [];
+      for (var d = 2; d >= 0; d--){ pos[d] = rem % 4; rem = Math.floor(rem / 4); }
+      var nbs = blockNeighbors(bp);
+      for (var j = 0; j < nbs.length; j++){
+        var q = nbs[j];
+        var nkey = q;
+        for (var t = 0; t < 3; t++) nkey = nkey * 4 + (pos[t] === q ? bp : pos[t]);
+        if (parent.has(nkey)) continue;
+        parent.set(nkey, curKey * 32 + bcells[q]); // click = full-board position
+        if (isGoalKey(nkey)){ goalKey = nkey; break; }
+        queue.push(nkey);
+      }
+    }
+    if (goalKey === null) throw new Error("solver: final block unreachable");
+    var clicks = [], kk = goalKey;
+    while (parent.get(kk) !== -1){
+      var packed = parent.get(kk);
+      clicks.push(packed % 32);
+      kk = Math.floor(packed / 32);
+    }
+    clicks.reverse();
+    executeClicks(clicks);
+  }
+
+  var r, c, target;
+  // Rows 0..n-3: singles in order, then the row's last two as a pair.
+  for (r = 0; r <= n - 3; r++){
+    for (c = 0; c <= n - 3; c++){
+      target = r * n + c;
+      placeTiles([{ value: target + 1, target: target }]);
+      locked[target] = true;
+    }
+    var t1 = r * n + (n - 2), t2 = r * n + (n - 1);
+    placeTiles([{ value: t1 + 1, target: t1 }, { value: t2 + 1, target: t2 }]);
+    locked[t1] = true; locked[t2] = true;
+  }
+  // Last two rows: vertical pairs, column by column, until 2 columns remain.
+  for (c = 0; c <= n - 3; c++){
+    var top = (n - 2) * n + c, bot = (n - 1) * n + c;
+    placeTiles([{ value: top + 1, target: top }, { value: bot + 1, target: bot }]);
+    locked[top] = true; locked[bot] = true;
+  }
+  solveFinalBlock();
+  if (!isSolved(w, n)) throw new Error("solver: finished off-solved");
+  return moves;
+}
+// Public entry: the solution of the current board as click positions.
+// Recomputed from scratch after every move, so the hint is always step
+// one of a genuine human-style solve of the board as it stands. A solver
+// failure (never seen in testing) degrades to "no hint" instead of
+// breaking the game.
+function solveBoard(start, n){
+  try { return constructSolution(start, n); }
+  catch (e) { return []; }
+}
+// Scramble by random permutation. A uniformly random permutation is
+// unsolvable half the time; swapping two non-blank tiles flips the
+// inversion parity, which is exactly the fix (the blank does not move,
+// so the even-width rule flips with it). The solution comes from the
+// constructive solver, so it no longer matters how the board got mixed.
+function scrambleBoard(n){
+  var minDist = MIN_SHUFFLE_DIST[n] || 32;
+  var best = null;
+  for (var attempt = 0; attempt < 200; attempt++){
+    var b = solvedBoard(n);
+    for (var i = b.length - 1; i > 0; i--){
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = b[i]; b[i] = b[j]; b[j] = tmp;
+    }
+    if (!isSolvable(b, n)){
+      var p1 = b.indexOf(1), p2 = b.indexOf(2);
+      var t = b[p1]; b[p1] = b[p2]; b[p2] = t;
+    }
+    if (isSolved(b, n)) continue;
+    if (manhattanSum(b, n) >= minDist) return { board: b, solution: solveBoard(b, n) };
+    if (!best || manhattanSum(b, n) > manhattanSum(best, n)) best = b;
+  }
+  return { board: best, solution: solveBoard(best, n) };
+}
+// Returns list of indices that slide when tile at `pos` is chosen, or null.
+function slidePath(b, n, pos){
+  var blank = b.indexOf(0);
+  if (pos === blank) return null;
+  var pr = Math.floor(pos / n), pc = pos % n;
+  var br = Math.floor(blank / n), bc = blank % n;
+  var path = [];
+  var i;
+  if (pr === br){
+    var step = pc < bc ? 1 : -1;
+    for (i = pc; i !== bc; i += step) path.push(pr * n + i);
+    return path;
+  }
+  if (pc === bc){
+    var step2 = pr < br ? 1 : -1;
+    for (i = pr; i !== br; i += step2) path.push(i * n + pc);
+    return path;
+  }
+  return null;
+}
+function applySlide(b, n, path){
+  // path[0] is the clicked tile (far end); the last element sits next to the blank.
+  // Walk from the blank toward the far end, swapping step by step: the whole
+  // segment shifts one cell toward the blank, which ends on the clicked cell.
+  var blank = b.indexOf(0);
+  var br = Math.floor(blank / n), bc = blank % n;
+  var far = path[0];
+  var tr = Math.floor(far / n), tc = far % n;
+  var dr = Math.sign(tr - br), dc = Math.sign(tc - bc);
+  var r = br, c = bc, cur = blank;
+  while (r !== tr || c !== tc){
+    r += dr; c += dc;
+    var nxt = r * n + c;
+    b[cur] = b[nxt]; b[nxt] = 0; cur = nxt;
+  }
+  return path.length; // number of tiles moved
+}
+function boardsEqual(a, b){
+  if (!a || !b || a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+// (The hint never guesses: it reads step one of the constructive solver's
+// solution for the current board — see solveBoard above.)
+// Number of tiles already on their home cell, and progress as a percentage
+// of the numbered tiles (the blank is not counted as a tile).
+function homeCount(b){
+  var c = 0;
+  for (var i = 0; i < b.length; i++) if (b[i] === i + 1) c++;
+  return c;
+}
+function progressPct(b){
+  return Math.round(homeCount(b) / (b.length - 1) * 100);
+}
+// Win ranks by move count (same counting as the Moves stat), thresholds
+// scaled per board size. Basis: v2 4x4 thresholds were tuned so a typical
+// casual solve (~150–260 moves) lands Silver/Gold; 3x3 solves run much
+// shorter (optimal ~30ish, casual ~50–120) and 5x5 much longer (casual
+// ~300–650), so thresholds scale roughly with the expected solve length.
+var RANK_TABLE = {
+  3: [
+    { max: 30,       name: "Diamond",  icon: "💎", color: "#67e8f9" },
+    { max: 50,       name: "Platinum", icon: "💠", color: "#e8e9f5" },
+    { max: 80,       name: "Gold",     icon: "🏆", color: "#ffb020" },
+    { max: 120,      name: "Silver",   icon: "🥈", color: "#c3c9ea" },
+    { max: Infinity, name: "Bronze",   icon: "🥉", color: "#eda15f" }
+  ],
+  4: [
+    { max: 100,      name: "Diamond",  icon: "💎", color: "#67e8f9" },
+    { max: 140,      name: "Platinum", icon: "💠", color: "#e8e9f5" },
+    { max: 190,      name: "Gold",     icon: "🏆", color: "#ffb020" },
+    { max: 260,      name: "Silver",   icon: "🥈", color: "#c3c9ea" },
+    { max: Infinity, name: "Bronze",   icon: "🥉", color: "#eda15f" }
+  ],
+  5: [
+    { max: 200,      name: "Diamond",  icon: "💎", color: "#67e8f9" },
+    { max: 300,      name: "Platinum", icon: "💠", color: "#e8e9f5" },
+    { max: 450,      name: "Gold",     icon: "🏆", color: "#ffb020" },
+    { max: 650,      name: "Silver",   icon: "🥈", color: "#c3c9ea" },
+    { max: Infinity, name: "Bronze",   icon: "🥉", color: "#eda15f" }
+  ]
+};
+function rankForMoves(m, n){
+  var table = RANK_TABLE[n] || RANK_TABLE[4];
+  for (var i = 0; i < table.length; i++) if (m <= table[i].max) return table[i];
+  return table[table.length - 1];
+}
+function erf(x){
+  var s = x < 0 ? -1 : 1;
+  x = Math.abs(x);
+  var t = 1 / (1 + 0.3275911 * x);
+  var y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return s * y;
+}
+// DEMO MODEL ONLY: percentage of players beaten, approximated with a normal
+// CDF over finishing move counts, median/sigma per board size (4x4 keeps the
+// v2 tuning: median ~225, sigma ~75, so ~203 moves ≈ 61% and 100 ≈ 95%).
+// A real product would compute this from actual player data instead.
+var BEAT_MODEL = {
+  3: { med: 60,  sig: 30 },
+  4: { med: 225, sig: 75 },
+  5: { med: 500, sig: 175 }
+};
+function beatPercent(moves, n){
+  var model = BEAT_MODEL[n] || BEAT_MODEL[4];
+  var z = (moves - model.med) / model.sig;
+  var p = (1 - 0.5 * (1 + erf(z / Math.SQRT2))) * 100;
+  return Math.max(1, Math.min(99, Math.round(p)));
+}
+// Picture slicing math: tile value v belongs to home cell (row, col) of the
+// full picture. With CSS background-size set to (n*100)% of the tile face,
+// background-position percentages p satisfy: offset = (face - image) * p,
+// so the slice for column c sits at x = c/(n-1)*100% (same for rows).
+function slicePos(v, n){
+  var idx = v - 1;
+  var col = idx % n, row = Math.floor(idx / n);
+  return {
+    col: col,
+    row: row,
+    x: n === 1 ? 0 : col * 100 / (n - 1),
+    y: n === 1 ? 0 : row * 100 / (n - 1),
+    size: n * 100
+  };
+}
+// Center-crop (cover) math for a source image into a square: returns the
+// source rectangle to draw. Pure math, shared by the canvas upload path.
+function cropCover(srcW, srcH){
+  var side = Math.min(srcW, srcH);
+  return { sx: (srcW - side) / 2, sy: (srcH - side) / 2, side: side };
+}
+// === GAME LOGIC END ===
+</script>
+<script>
+"use strict";
+// ---------- Built-in sample picture (inline SVG illustration, no external file) ----------
+// A bright café scene: sun + clouds, striped awning, big coffee cup with steam,
+// croissant on a table, and a dark brand banner — every quadrant stays
+// recognizable after slicing. Slices, thumbnail, intro reveal and win screen
+// all use this exact same image (or the buyer's uploaded photo once set).
+var SAMPLE_SVG =
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 800'>" +
+  "<defs><linearGradient id='sky' x1='0' y1='0' x2='0' y2='1'>" +
+  "<stop offset='0' stop-color='#79d4ff'/><stop offset='1' stop-color='#ffe9bd'/>" +
+  "</linearGradient></defs>" +
+  "<rect width='800' height='800' fill='url(#sky)'/>" +
+  "<circle cx='128' cy='118' r='60' fill='#ffd83d'/>" +
+  "<g stroke='#ffb020' stroke-width='10' stroke-linecap='round'>" +
+  "<line x1='128' y1='22' x2='128' y2='46'/><line x1='32' y1='118' x2='56' y2='118'/>" +
+  "<line x1='60' y1='50' x2='78' y2='68'/><line x1='196' y1='50' x2='178' y2='68'/></g>" +
+  "<g fill='#ffffff' opacity='0.92'>" +
+  "<ellipse cx='580' cy='96' rx='92' ry='34'/><ellipse cx='648' cy='78' rx='58' ry='26'/>" +
+  "<ellipse cx='330' cy='70' rx='64' ry='22'/></g>" +
+  "<g>" +
+  "<rect x='0' y='168' width='100' height='66' fill='#ff5d5d'/><rect x='100' y='168' width='100' height='66' fill='#ffffff'/>" +
+  "<rect x='200' y='168' width='100' height='66' fill='#ff5d5d'/><rect x='300' y='168' width='100' height='66' fill='#ffffff'/>" +
+  "<rect x='400' y='168' width='100' height='66' fill='#ff5d5d'/><rect x='500' y='168' width='100' height='66' fill='#ffffff'/>" +
+  "<rect x='600' y='168' width='100' height='66' fill='#ff5d5d'/><rect x='700' y='168' width='100' height='66' fill='#ffffff'/>" +
+  "<rect x='0' y='234' width='800' height='12' fill='#d64545'/></g>" +
+  "<rect x='0' y='576' width='800' height='118' fill='#b5713f'/>" +
+  "<rect x='0' y='576' width='800' height='14' fill='#96592c'/>" +
+  "<g stroke='#ffffff' stroke-width='13' fill='none' stroke-linecap='round' opacity='0.85'>" +
+  "<path d='M352 306 q-16 -34 0 -62 q16 -28 0 -58'/>" +
+  "<path d='M448 306 q-16 -34 0 -62 q16 -28 0 -58'/></g>" +
+  "<ellipse cx='400' cy='540' rx='212' ry='30' fill='#8a5a34'/>" +
+  "<ellipse cx='400' cy='532' rx='212' ry='30' fill='#e8e4da'/>" +
+  "<path d='M258 348 h284 l-26 168 a20 20 0 0 1 -20 16 h-192 a20 20 0 0 1 -20 -16 z' fill='#ffffff'/>" +
+  "<path d='M542 386 q78 10 62 66 q-14 50 -84 44' fill='none' stroke='#ffffff' stroke-width='26'/>" +
+  "<ellipse cx='400' cy='350' rx='142' ry='24' fill='#6f4a2f'/>" +
+  "<ellipse cx='400' cy='346' rx='142' ry='22' fill='#8a5a34'/>" +
+  "<path d='M258 348 h284 l-6 44 h-272 z' fill='#ff5d5d'/>" +
+  "<g fill='#f2a541'><ellipse cx='168' cy='540' rx='58' ry='30'/><ellipse cx='128' cy='556' rx='42' ry='24'/><ellipse cx='210' cy='556' rx='42' ry='24'/></g>" +
+  "<g fill='#7a4a21'><ellipse cx='640' cy='560' rx='17' ry='11'/><ellipse cx='684' cy='578' rx='17' ry='11'/><ellipse cx='606' cy='584' rx='17' ry='11'/></g>" +
+  "<rect x='0' y='694' width='800' height='106' fill='#17304f'/>" +
+  "<text x='400' y='766' text-anchor='middle' font-family='Arial,Helvetica,sans-serif' font-size='64' font-weight='800' fill='#ffffff' letter-spacing='4'>SUNNY CAFÉ</text>" +
+  "</svg>";
+var SAMPLE_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(SAMPLE_SVG);
+var DEMO_URL = "https://bytemender.github.io/";
+
+// ---------- UI state ----------
+var boardEl = document.getElementById("board");
+var movesEl = document.getElementById("moves");
+var timeEl = document.getElementById("time");
+var bestEl = document.getElementById("best");
+var progressEl = document.getElementById("progress");
+var subtitleEl = document.getElementById("subtitle");
+var overlay = document.getElementById("overlay");
+var imgOverlay = document.getElementById("imgOverlay");
+var imgFull = document.getElementById("imgFull");
+var imgCaption = document.getElementById("imgCaption");
+var thumbEl = document.getElementById("thumb");
+var goalBarEl = document.getElementById("goalBar");
+var hintArrowEl = document.getElementById("hintArrow");
+var winImg = document.getElementById("winImg");
+var revealLineEl = document.getElementById("revealLine");
+var guideHandEl = document.getElementById("guideHand");
+var guideTextEl = document.getElementById("guideText");
+var hintTagEl = document.getElementById("hintTag");
+var rankBadgeEl = document.getElementById("rankBadge");
+var beatLineEl = document.getElementById("beatLine");
+var toastEl = document.getElementById("toast");
+var badgeRow = document.getElementById("badgeRow");
+var badgeToggle = document.getElementById("badgeToggle");
+var fileInput = document.getElementById("fileInput");
+var hintBtn = document.getElementById("hintBtn");
+var guideToggle = document.getElementById("guideToggle");
+
+var N = 4;                    // board size: 3, 4 or 5
+var mode = "picture";         // "picture" (default) or "numbers"
+var currentImg = SAMPLE_IMG;  // image used for slices / thumbnail / reveals
+var customImg = false;        // true once the buyer tries their own photo
+
+var board = solvedBoard(N);
+var tileEls = {};   // value -> element
+var moves = 0;
+var seconds = 0;
+var timerId = null;
+var started = false;
+var won = false;
+var best = null;
+var solutionPath = null; // solution of the current board, as click positions (recomputed by the solver on every move)
+var idleTimerId = null;  // idle auto-hint countdown (IDLE_HINT_MS)
+var guideOn = false;     // Guide mode: keep the next-step hint on screen, refreshed after every move
+var guideValue = null;   // tile value currently pulsing for the onboarding guide
+var hintedValue = null;  // tile value currently pulsing for the idle hint
+var imgOverlayMode = null; // "intro" (tap shuffles & starts) or "preview" (tap just closes)
+var lastSwipeAt = 0;     // suppresses the click that follows a swipe
+
+function bestKey(){ return "puzzleBest" + N; }
+function loadBest(){
+  best = null;
+  try {
+    var raw = localStorage.getItem(bestKey());
+    if (raw) best = parseInt(raw, 10) || null;
+    if (best === null && N === 4){
+      var legacy = localStorage.getItem("puzzleBest"); // v2 key
+      if (legacy) best = parseInt(legacy, 10) || null;
+    }
+  } catch (e) { /* localStorage unavailable — best stays in-memory */ }
+}
+function saveBest(){
+  try { localStorage.setItem(bestKey(), String(best)); } catch (e) {}
+}
+function fmt(s){
+  var m = Math.floor(s / 60), r = s % 60;
+  return m + ":" + (r < 10 ? "0" : "") + r;
+}
+function showBest(){
+  if (best === null){ bestEl.textContent = "—"; return; }
+  bestEl.textContent = best + " · " + rankForMoves(best, N).name;
+}
+
+// ---------- Tiles ----------
+function buildTiles(){
+  boardEl.innerHTML = "";
+  boardEl.setAttribute("data-size", N);
+  tileEls = {};
+  var cells = N * N;
+  for (var v = 1; v < cells; v++){
+    var d = document.createElement("div");
+    d.className = "tile";
+    d.setAttribute("data-value", v);
+    d.style.width = (100 / N) + "%";
+    d.style.height = (100 / N) + "%";
+    var face = document.createElement("div");
+    face.className = "face";
+    var num = document.createElement("span");
+    num.className = "num";
+    num.textContent = v;
+    var badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = v;
+    face.appendChild(num);
+    face.appendChild(badge);
+    d.appendChild(face);
+    d.addEventListener("click", onTileTap);
+    boardEl.appendChild(d);
+    tileEls[v] = d;
+  }
+  render();
+}
+// Point every tile face at its own slice of the current image (picture mode),
+// or clear the image so the gradient shows (numbers mode). The thumbnail and
+// the reveal/win images always use the same currentImg.
+function applyImage(){
+  var cells = N * N;
+  for (var v = 1; v < cells; v++){
+    var face = tileEls[v].firstChild;
+    if (mode === "picture"){
+      var s = slicePos(v, N);
+      face.style.backgroundImage = "url(\"" + currentImg + "\")";
+      face.style.backgroundSize = s.size + "% " + s.size + "%";
+      face.style.backgroundPosition = s.x + "% " + s.y + "%";
+    } else {
+      face.style.backgroundImage = "none";
+    }
+  }
+  thumbEl.src = currentImg;
+  winImg.src = currentImg;
+  imgFull.src = currentImg;
+}
+function render(){
+  for (var v = 1; v < N * N; v++){
+    var pos = board.indexOf(v);
+    var r = Math.floor(pos / N), c = pos % N;
+    var el = tileEls[v];
+    el.style.transform = "translate(" + (c * 100) + "%, " + (r * 100) + "%)";
+    el.classList.toggle("home", pos === v - 1);
+  }
+  movesEl.textContent = moves;
+  progressEl.textContent = progressPct(board) + "%";
+}
+
+// ---------- Onboarding guide ----------
+function guideTargetPos(){
+  var blank = board.indexOf(0);
+  var r = Math.floor(blank / N), c = blank % N;
+  if (r > 0) return blank - N;
+  if (r < N - 1) return blank + N;
+  if (c > 0) return blank - 1;
+  return blank + 1;
+}
+function placeOver(el, pos){
+  var r = Math.floor(pos / N), c = pos % N;
+  el.style.left = ((c + 0.5) * 100 / N) + "%";
+  el.style.top = ((r + 0.5) * 100 / N) + "%";
+}
+function showGuide(){
+  var pos = guideTargetPos();
+  guideValue = board[pos];
+  tileEls[guideValue].classList.add("pulse");
+  placeOver(guideHandEl, pos);
+  guideHandEl.style.display = "block";
+  guideTextEl.style.display = "block";
+}
+function hideGuide(){
+  if (guideValue !== null && tileEls[guideValue]) tileEls[guideValue].classList.remove("pulse");
+  guideValue = null;
+  guideHandEl.style.display = "none";
+  guideTextEl.style.display = "none";
+}
+// ---------- Hint display (Hint button / Guide mode / idle auto-hint) ----------
+// One display path for all three triggers: step one of the current
+// solutionPath, shown as a pulsing tile + direction arrow + tag.
+function clearIdleHint(){
+  if (hintedValue !== null && tileEls[hintedValue]) tileEls[hintedValue].classList.remove("pulse");
+  hintedValue = null;
+  hintTagEl.style.display = "none";
+  hintArrowEl.style.display = "none";
+}
+function showCurrentHint(){
+  if (won || isSolved(board, N)) return;
+  if (!solutionPath || !solutionPath.length) return;
+  hideGuide(); // the hint supersedes the onboarding guide
+  // Step one of the solver's solution for this board: tapping this tile is
+  // a guaranteed step toward solved (following hints always finishes).
+  var click = solutionPath[0];
+  var blank = board.indexOf(0);
+  hintedValue = board[click];
+  if (!hintedValue || !tileEls[hintedValue]) return;
+  tileEls[hintedValue].classList.add("pulse");
+  var cr = Math.floor(click / N), cc = click % N;
+  var br = Math.floor(blank / N), bc = blank % N;
+  hintArrowEl.textContent = cr === br ? (bc > cc ? "➡" : "⬅") : (br > cr ? "⬇" : "⬆");
+  placeOver(hintArrowEl, click);
+  hintArrowEl.style.display = "block";
+  hintTagEl.textContent = "💡 Hint";
+  placeOver(hintTagEl, click);
+  hintTagEl.style.display = "block";
+}
+function resetIdleTimer(){
+  if (idleTimerId){ clearTimeout(idleTimerId); idleTimerId = null; }
+  if (won || guideOn) return; // Guide mode keeps a hint on screen — no idle trigger needed
+  idleTimerId = setTimeout(function(){
+    idleTimerId = null;
+    showCurrentHint();
+  }, IDLE_HINT_MS);
+}
+// The Hint button only makes sense mid-game: disabled before the shuffle
+// (intro reveal, no solution yet) and after the win.
+function refreshHintControls(){
+  hintBtn.disabled = won || !solutionPath || !solutionPath.length;
+}
+function startTimer(){
+  if (timerId) return;
+  timerId = setInterval(function(){
+    seconds++;
+    timeEl.textContent = fmt(seconds);
+  }, 1000);
+}
+function stopTimer(){
+  if (timerId){ clearInterval(timerId); timerId = null; }
+}
+
+// ---------- Moves (tap + swipe + keyboard) ----------
+function onTileTap(e){
+  if (won) return;
+  if (Date.now() - lastSwipeAt < 400) return; // this click is the tail of a swipe
+  if (!guideOn){ clearIdleHint(); resetIdleTimer(); } // Guide mode: tryMove refreshes the hint itself
+  var v = parseInt(e.currentTarget.getAttribute("data-value"), 10);
+  tryMove(board.indexOf(v));
+}
+function tryMove(pos){
+  if (won) return false;
+  var path = slidePath(board, N, pos);
+  if (!path) return false;
+  var n = applySlide(board, N, path);
+  solutionPath = solveBoard(board, N); // fresh human-style solve of the new board ([] when solved)
+  moves += n;
+  hideGuide();       // first valid slide ends the onboarding guide for this game
+  clearIdleHint();
+  if (!started){ started = true; startTimer(); }
+  render();
+  if (isSolved(board, N)){
+    won = true;
+    refreshHintControls();
+    stopTimer();
+    if (idleTimerId){ clearTimeout(idleTimerId); idleTimerId = null; }
+    if (best === null || moves < best){
+      best = moves;
+      saveBest();
+      showBest();
+    }
+    var rk = rankForMoves(moves, N);
+    rankBadgeEl.textContent = rk.icon + " " + rk.name.toUpperCase();
+    rankBadgeEl.style.color = rk.color;
+    beatLineEl.textContent = "You beat " + beatPercent(moves, N) + "% of players!";
+    document.getElementById("finalMoves").textContent = moves;
+    document.getElementById("finalTime").textContent = fmt(seconds);
+    if (mode === "picture"){
+      winImg.style.display = "block";
+      revealLineEl.textContent = customImg
+        ? "Your photo — revealed! 🎉 This is the moment your customers get."
+        : "This could be YOUR brand ☕";
+      revealLineEl.style.display = "block";
+    } else {
+      winImg.style.display = "none";
+      revealLineEl.style.display = "none";
+    }
+    setTimeout(showWin, 220);
+  } else if (guideOn) {
+    showCurrentHint(); // Guide mode: point at the new first step right away
+  } else {
+    resetIdleTimer();
+  }
+  return true;
+}
+// Swipe: press on a tile and drag toward the empty space to slide it.
+// Tap/click handling stays exactly as before.
+var swipeStart = null;
+boardEl.addEventListener("pointerdown", function(e){
+  var t = e.target;
+  while (t && t !== boardEl && !(t.classList && t.classList.contains("tile"))) t = t.parentNode;
+  if (!t || t === boardEl){ swipeStart = null; return; }
+  swipeStart = {
+    x: e.clientX, y: e.clientY,
+    value: parseInt(t.getAttribute("data-value"), 10)
+  };
+});
+boardEl.addEventListener("pointerup", function(e){
+  if (!swipeStart || won){ swipeStart = null; return; }
+  var dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+  var adx = Math.abs(dx), ady = Math.abs(dy);
+  var start = swipeStart;
+  swipeStart = null;
+  if (Math.max(adx, ady) < 24) return; // a tap, not a swipe — click handler deals with it
+  var pos = board.indexOf(start.value);
+  var r = Math.floor(pos / N), c = pos % N;
+  var blank = board.indexOf(0);
+  var br = Math.floor(blank / N), bc = blank % N;
+  var canSlide = false;
+  if (adx > ady){
+    canSlide = (r === br) && (dx > 0 ? bc > c : bc < c); // blank lies in the swipe direction
+  } else {
+    canSlide = (c === bc) && (dy > 0 ? br > r : br < r);
+  }
+  if (canSlide && tryMove(pos)) lastSwipeAt = Date.now();
+});
+document.addEventListener("keydown", function(e){
+  if (won) return;
+  var blank = board.indexOf(0);
+  var r = Math.floor(blank / N), c = blank % N;
+  var target = null;
+  if (e.key === "ArrowUp" && r < N - 1) target = (r + 1) * N + c;
+  if (e.key === "ArrowDown" && r > 0) target = (r - 1) * N + c;
+  if (e.key === "ArrowLeft" && c < N - 1) target = r * N + (c + 1);
+  if (e.key === "ArrowRight" && c > 0) target = r * N + (c - 1);
+  if (target !== null){ e.preventDefault(); tryMove(target); }
+});
+
+// ---------- Full-image overlay: intro reveal + thumbnail preview (one entry point) ----------
+function showImageOverlay(kind){
+  imgOverlayMode = kind;
+  imgFull.src = currentImg;
+  imgCaption.textContent = kind === "intro" ? "▶ Tap to shuffle & play" : "Tap to close";
+  imgCaption.classList.toggle("pulse", kind === "intro");
+  imgOverlay.classList.add("show");
+}
+function hideImageOverlay(){
+  imgOverlay.classList.remove("show");
+  imgOverlayMode = null;
+}
+imgOverlay.addEventListener("click", function(){
+  var kind = imgOverlayMode;
+  hideImageOverlay();
+  if (kind === "intro") startShuffledGame();
+});
+thumbEl.addEventListener("click", function(){
+  if (mode === "picture") showImageOverlay("preview");
+});
+
+// ---------- Game flow ----------
+function resetState(){
+  moves = 0; seconds = 0; started = false; won = false;
+  solutionPath = null;
+  refreshHintControls();
+  stopTimer();
+  if (idleTimerId){ clearTimeout(idleTimerId); idleTimerId = null; }
+  clearIdleHint();
+  hideGuide();
+  timeEl.textContent = "0:00";
+  overlay.classList.remove("show");
+}
+function startShuffledGame(){
+  resetState();
+  var sc = scrambleBoard(N);
+  board = sc.board;
+  solutionPath = sc.solution;
+  render();
+  showGuide();
+  resetIdleTimer();
+  refreshHintControls();
+}
+function newGame(){
+  hideImageOverlay();
+  if (mode === "picture"){
+    // Show the finished picture first; the shuffle happens when it's tapped away.
+    resetState();
+    board = solvedBoard(N);
+    render();
+    showImageOverlay("intro");
+  } else {
+    startShuffledGame();
+  }
+}
+function showWin(){
+  overlay.classList.add("show");
+  launchConfetti();
+}
+function launchConfetti(){
+  var colors = ["#ffb020", "#00c2a8", "#0077ff", "#ff5d8f", "#ffffff"];
+  for (var i = 0; i < 60; i++){
+    var s = document.createElement("span");
+    s.className = "confetti";
+    s.style.left = Math.random() * 100 + "vw";
+    s.style.background = colors[i % colors.length];
+    s.style.animationDuration = (1.6 + Math.random() * 1.8) + "s";
+    s.style.animationDelay = (Math.random() * 0.5) + "s";
+    s.style.transform = "rotate(" + (Math.random() * 360) + "deg)";
+    document.body.appendChild(s);
+    (function(el){ setTimeout(function(){ el.remove(); }, 4200); })(s);
+  }
+}
+
+// ---------- Mode / difficulty / options ----------
+function refreshModeUI(){
+  document.getElementById("modePic").classList.toggle("on", mode === "picture");
+  document.getElementById("modeNum").classList.toggle("on", mode === "numbers");
+  boardEl.classList.toggle("pic", mode === "picture");
+  boardEl.classList.toggle("badges", mode === "picture" && badgeToggle.checked);
+  goalBarEl.classList.toggle("show", mode === "picture");
+  badgeRow.classList.toggle("show", mode === "picture");
+  document.getElementById("uploadBtn").style.display = mode === "picture" ? "" : "none";
+  document.getElementById("uploadNote").style.display = mode === "picture" ? "" : "none";
+  subtitleEl.textContent = mode === "picture"
+    ? "Put the picture back together. Tap a tile next to the empty space — or swipe it."
+    : "Slide the tiles into order, 1 to " + (N * N - 1) + ". Tap a tile next to the empty space — or swipe it.";
+}
+function setMode(m){
+  if (mode === m) return;
+  mode = m;
+  refreshModeUI();
+  applyImage();
+  newGame();
+}
+function setSize(n){
+  if (N === n) return;
+  N = n;
+  var btns = document.querySelectorAll(".seg [data-size]");
+  for (var i = 0; i < btns.length; i++)
+    btns[i].classList.toggle("on", parseInt(btns[i].getAttribute("data-size"), 10) === N);
+  loadBest();
+  showBest();
+  buildTiles();
+  refreshModeUI();
+  applyImage();
+  newGame();
+}
+document.getElementById("modePic").addEventListener("click", function(){ setMode("picture"); });
+document.getElementById("modeNum").addEventListener("click", function(){ setMode("numbers"); });
+(function(){
+  var btns = document.querySelectorAll(".seg [data-size]");
+  for (var i = 0; i < btns.length; i++){
+    btns[i].addEventListener("click", function(){
+      setSize(parseInt(this.getAttribute("data-size"), 10));
+    });
+  }
+})();
+badgeToggle.addEventListener("change", function(){
+  boardEl.classList.toggle("badges", mode === "picture" && badgeToggle.checked);
+});
+document.getElementById("newGame").addEventListener("click", newGame);
+document.getElementById("playAgain").addEventListener("click", newGame);
+document.getElementById("resetTimer").addEventListener("click", function(){
+  seconds = 0; timeEl.textContent = "0:00";
+});
+// ---------- Instant hint controls ----------
+// Hint button: show step one of the solution right now, no waiting. The
+// pending idle countdown is cancelled so it doesn't re-fire pointlessly;
+// the next move re-arms it through the normal move flow.
+hintBtn.addEventListener("click", function(){
+  if (won || !solutionPath || !solutionPath.length) return;
+  if (idleTimerId){ clearTimeout(idleTimerId); idleTimerId = null; }
+  showCurrentHint();
+});
+// Guide switch: on = the hint stays on screen and refreshes after every
+// move (handled in tryMove); off = clear it and fall back to the idle timer.
+guideToggle.addEventListener("change", function(){
+  guideOn = guideToggle.checked;
+  if (guideOn){
+    if (idleTimerId){ clearTimeout(idleTimerId); idleTimerId = null; }
+    showCurrentHint();
+  } else {
+    clearIdleHint();
+    resetIdleTimer();
+  }
+});
+
+// ---------- Buyer upload: photo is read + cropped locally, never uploaded ----------
+document.getElementById("uploadBtn").addEventListener("click", function(){ fileInput.click(); });
+fileInput.addEventListener("change", function(){
+  var file = fileInput.files && fileInput.files[0];
+  fileInput.value = "";
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    var img = new Image();
+    img.onload = function(){
+      var canvas = document.createElement("canvas");
+      canvas.width = 800; canvas.height = 800;
+      var crop = cropCover(img.naturalWidth || img.width, img.naturalHeight || img.height);
+      var ctx = canvas.getContext("2d");
+      ctx.drawImage(img, crop.sx, crop.sy, crop.side, crop.side, 0, 0, 800, 800);
+      currentImg = canvas.toDataURL("image/jpeg", 0.92);
+      customImg = true;
+      applyImage();
+      newGame(); // full-picture reveal first, then the tap shuffles (same flow as sample)
+      showToast("Your photo is in! 🎉");
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+// ---------- Share score ----------
+function showToast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  setTimeout(function(){ toastEl.classList.remove("show"); }, 2200);
+}
+document.getElementById("shareBtn").addEventListener("click", function(){
+  var rk = rankForMoves(moves, N);
+  var text = "🏆 I solved the sliding puzzle — " + rk.name + " rank, " + moves +
+             " moves in " + fmt(seconds) + " (beat " + beatPercent(moves, N) +
+             "% of players)! Try it: " + DEMO_URL;
+  if (navigator.share){
+    navigator.share({ title: "Sliding Puzzle — ByteMender demo", text: text }).catch(function(){});
+  } else if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(
+      function(){ showToast("Score copied! 📋"); },
+      function(){ showToast("Copy failed — long-press to share"); }
+    );
+  } else {
+    showToast("Sharing isn't available here");
+  }
+});
+
+// ---------- Boot: picture mode, 4x4, sample image, intro reveal first ----------
+loadBest();
+showBest();
+buildTiles();
+refreshModeUI();
+applyImage();
+newGame();
+</script>
+</body>
+</html>
